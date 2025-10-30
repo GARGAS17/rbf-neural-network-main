@@ -278,28 +278,115 @@ with st.sidebar:
     # Gestión de modelos
     st.subheader("💾 Gestión de Modelos")
     
-    if st.button("💾 Guardar Modelo", use_container_width=True, disabled=not st.session_state.trained):
-        if st.session_state.rbf_model is not None:
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            filename = f"checkpoints/modelo_{timestamp}.pkl"
-            save_model(st.session_state.rbf_model, filename)
-            st.success(f"✅ Modelo guardado: {filename}")
+    # Pestañas para diferentes formatos de guardado/carga
+    save_tab1, save_tab2 = st.tabs(["CSV (Nuevo)", "PKL (Antiguo)"])
     
-    model_files = list(Path("checkpoints").glob("*.pkl"))
-    if model_files:
-        selected_model = st.selectbox(
-            "Cargar modelo existente:",
-            [""] + [f.name for f in model_files]
-        )
+    with save_tab1:
+        st.write("### 📊 Formato CSV")
+        # Guardar en CSV
+        if st.button("💾 Guardar Modelo CSV", use_container_width=True, disabled=not st.session_state.trained):
+            if st.session_state.rbf_model is not None:
+                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                model_name = f"modelo_{timestamp}"
+                st.session_state.rbf_model.save_model(model_name)
+                st.success(f"✅ Modelo guardado en CSV: {model_name}")
         
-        if selected_model and st.button("📂 Cargar Modelo", use_container_width=True):
-            model_path = f"checkpoints/{selected_model}"
-            loaded_model = load_model(model_path)
-            if loaded_model:
-                st.session_state.rbf_model = loaded_model
-                st.session_state.trained = True
-                st.success(f"✅ Modelo cargado: {selected_model}")
-                st.rerun()
+        # Cargar desde CSV
+        csv_models = list(Path("modelos_guardados").glob("*_config.csv"))
+        if csv_models:
+            model_names = list(set([f.name.replace('_config.csv', '') for f in csv_models]))
+            selected_csv_model = st.selectbox(
+                "Seleccionar modelo CSV:",
+                [""] + model_names
+            )
+            
+            if selected_csv_model and st.button("📂 Cargar Modelo CSV", use_container_width=True):
+                try:
+                    nuevo_modelo = RBFNetwork()
+                    nuevo_modelo.load_model(selected_csv_model)
+                    st.session_state.rbf_model = nuevo_modelo
+                    st.session_state.trained = True
+                    
+                    # Configurar las columnas de entrada/salida y datos para el modelo cargado
+                    if st.session_state.df is None:
+                        # Cargar el dataset de ejemplo si no hay datos cargados
+                        st.session_state.df = pd.read_csv("data/ejemplo_dataset.csv")
+                    
+                    # Detectar columnas si no están configuradas
+                    if 'input_cols' not in st.session_state or not st.session_state.input_cols:
+                        from utils import detect_inputs_outputs
+                        input_cols, output_cols = detect_inputs_outputs(st.session_state.df)
+                        st.session_state.input_cols = input_cols
+                        st.session_state.output_cols = output_cols
+                    
+                    # Preparar datos de entrenamiento
+                    df = st.session_state.df
+                    
+                    # Convertir a float64 para mayor precisión
+                    for col in st.session_state.input_cols + st.session_state.output_cols:
+                        df[col] = df[col].astype(np.float64)
+                    
+                    X = df[st.session_state.input_cols].values
+                    y = df[st.session_state.output_cols].values
+                    
+                    # Verificar y limpiar datos
+                    X = np.nan_to_num(X, 0)  # Reemplazar NaN con 0
+                    y = np.nan_to_num(y, 0)  # Reemplazar NaN con 0
+                    
+                    # Asegurarse de que los datos estén en el formato correcto
+                    X = X.astype(np.float64)
+                    y = y.astype(np.float64)
+                    
+                    # División entrenamiento/prueba
+                    split_idx = int(len(X) * 70 / 100)  # 70% para entrenamiento por defecto
+                    st.session_state.X_train = X[:split_idx]
+                    st.session_state.y_train = y[:split_idx]
+                    st.session_state.X_test = X[split_idx:]
+                    st.session_state.y_test = y[split_idx:]
+                    
+                    # Guardar rangos de los datos para validación
+                    st.session_state.input_ranges = {
+                        col: (df[col].min(), df[col].max()) 
+                        for col in st.session_state.input_cols
+                    }
+                    st.session_state.output_ranges = {
+                        col: (df[col].min(), df[col].max()) 
+                        for col in st.session_state.output_cols
+                    }
+                    
+                    st.success(f"✅ Modelo CSV cargado: {selected_csv_model}")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"❌ Error al cargar el modelo: {str(e)}")
+                except Exception as e:
+                    st.error(f"❌ Error al cargar el modelo: {str(e)}")
+    
+    with save_tab2:
+        st.write("### 📦 Formato PKL")
+        # Guardar en PKL (formato antiguo)
+        if st.button("💾 Guardar Modelo PKL", use_container_width=True, disabled=not st.session_state.trained):
+            if st.session_state.rbf_model is not None:
+                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                filename = f"checkpoints/modelo_{timestamp}.pkl"
+                save_model(st.session_state.rbf_model, filename)
+                st.success(f"✅ Modelo guardado: {filename}")
+        
+        # Cargar desde PKL
+        model_files = list(Path("checkpoints").glob("*.pkl"))
+        if model_files:
+            selected_model = st.selectbox(
+                "Cargar modelo PKL existente:",
+                [""] + [f.name for f in model_files]
+            )
+            
+            if selected_model and st.button("📂 Cargar Modelo PKL", use_container_width=True):
+                model_path = f"checkpoints/{selected_model}"
+                loaded_model = load_model(model_path)
+                if loaded_model:
+                    st.session_state.rbf_model = loaded_model
+                    st.session_state.trained = True
+                    st.success(f"✅ Modelo cargado: {selected_model}")
+                    st.rerun()
 
 # ==================== CONTENIDO PRINCIPAL ====================
 
@@ -536,17 +623,39 @@ with tab3:
             if st.session_state.scaler_X is not None:
                 X_input = st.session_state.scaler_X.transform(X_input)
             
-            # Predecir
-            y_pred = st.session_state.rbf_model.predict(X_input)
-            
-            # Desnormalizar si es necesario
-            if st.session_state.scaler_y is not None:
-                y_pred = st.session_state.scaler_y.inverse_transform(y_pred)
-            
-            st.success("✅ Predicción completada")
-            
-            for i, col_name in enumerate(st.session_state.output_cols):
-                st.metric(f"Salida predicha ({col_name}):", f"{y_pred[0, i]:.4f}")
+            try:
+                # Asegurarse de que los datos de entrada estén en el formato correcto
+                X_input = X_input.astype(np.float64)
+                
+                # Verificar el rango de los datos de entrada
+                for i, col_name in enumerate(st.session_state.input_cols):
+                    min_val = st.session_state.df[col_name].min()
+                    max_val = st.session_state.df[col_name].max()
+                    X_input[0, i] = np.clip(X_input[0, i], min_val, max_val)
+                
+                # Predecir
+                y_pred = st.session_state.rbf_model.predict(X_input)
+                
+                # Asegurarse de que las predicciones estén en el rango correcto
+                for i, col_name in enumerate(st.session_state.output_cols):
+                    min_val = st.session_state.df[col_name].min()
+                    max_val = st.session_state.df[col_name].max()
+                    y_pred[0, i] = np.clip(y_pred[0, i], min_val, max_val)
+                
+                st.success("✅ Predicción completada")
+                
+                for i, col_name in enumerate(st.session_state.output_cols):
+                    st.metric(f"Salida predicha ({col_name}):", f"{y_pred[0, i]:.4f}")
+                    
+                # Mostrar rango válido para cada salida
+                st.info("📊 Rangos válidos de salida:")
+                for col_name in st.session_state.output_cols:
+                    min_val = st.session_state.df[col_name].min()
+                    max_val = st.session_state.df[col_name].max()
+                    st.write(f"{col_name}: [{min_val:.2f} - {max_val:.2f}]")
+                    
+            except Exception as e:
+                st.error(f"❌ Error en la predicción: {str(e)}")
         
         st.markdown("---")
         
@@ -632,11 +741,16 @@ with tab3:
 with tab4:
     st.header("🔢 Matriz de Interpolación (Φ)")
     
-    if st.session_state.trained and st.session_state.rbf_model is not None:
+    if (st.session_state.trained and st.session_state.rbf_model is not None and 
+        st.session_state.X_train is not None):
         st.write("La matriz de interpolación contiene las activaciones de las funciones de base radial.")
         
-        # Obtener matriz Φ
-        phi_matrix = st.session_state.rbf_model.get_interpolation_matrix(st.session_state.X_train)
+        try:
+            # Obtener matriz Φ
+            phi_matrix = st.session_state.rbf_model.get_interpolation_matrix(st.session_state.X_train)
+        except Exception as e:
+            st.error(f"Error al calcular la matriz de interpolación: {str(e)}")
+            st.stop()
         
         st.subheader("📊 Visualización de la Matriz")
         
@@ -696,12 +810,12 @@ with tab5:
                 "Normalización",
                 "División Train/Test"
             ],
-            "Valor": [
-                num_centers,
-                activation_function,
-                center_method,
-                error_optimo,
-                normalization,
+                    "Valor": [
+                str(num_centers),
+                str(activation_function),
+                str(center_method),
+                str(error_optimo),
+                str(normalization),
                 f"{train_split}/{100-train_split}"
             ]
         }
@@ -742,13 +856,35 @@ with tab5:
         # Análisis textual automático
         st.subheader("📝 Análisis Automático")
         
-        analysis = generate_report(
-            st.session_state.rbf_model,
-            st.session_state.training_history,
-            error_optimo,
-            eg_train,
-            eg_test if eg_test else None
-        )
+        # Calcular métricas actualizadas
+        if st.session_state.rbf_model is not None and st.session_state.X_train is not None:
+            y_pred_train = st.session_state.rbf_model.predict(st.session_state.X_train)
+            y_true_train = st.session_state.y_train
+            
+            # Calcular error general de entrenamiento
+            error_abs_train = np.abs(y_true_train - y_pred_train)
+            rango_train = np.max(y_true_train) - np.min(y_true_train)
+            eg_train = np.mean(error_abs_train) / rango_train if rango_train != 0 else np.mean(error_abs_train)
+            
+            # Calcular error general de prueba si hay datos de prueba
+            if st.session_state.X_test is not None and len(st.session_state.X_test) > 0:
+                y_pred_test = st.session_state.rbf_model.predict(st.session_state.X_test)
+                y_true_test = st.session_state.y_test
+                error_abs_test = np.abs(y_true_test - y_pred_test)
+                rango_test = np.max(y_true_test) - np.min(y_true_test)
+                eg_test = np.mean(error_abs_test) / rango_test if rango_test != 0 else np.mean(error_abs_test)
+            else:
+                eg_test = None
+            
+            analysis = generate_report(
+                st.session_state.rbf_model,
+                st.session_state.training_history,
+                error_optimo,
+                eg_train,
+                eg_test
+            )
+        else:
+            analysis = "No hay suficientes datos para generar el análisis."
         
         st.info(analysis)
         

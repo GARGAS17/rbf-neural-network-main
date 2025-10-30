@@ -4,6 +4,8 @@ Incluye todas las operaciones matemáticas según la teoría
 """
 
 import numpy as np
+import pandas as pd
+import os
 from sklearn.cluster import KMeans
 from sklearn.metrics import mean_absolute_error, mean_squared_error
 
@@ -314,3 +316,74 @@ class RBFNetwork:
         self.centers = np.array(config['centers']) if config['centers'] is not None else None
         self.weights = np.array(config['weights']) if config['weights'] is not None else None
         self.trained = config['trained']
+
+    def save_model(self, model_name):
+        """
+        Guarda los parámetros del modelo en archivos CSV
+        
+        Parámetros:
+        -----------
+        model_name : str
+            Nombre base para los archivos del modelo
+        """
+        if not self.trained:
+            raise ValueError("El modelo debe estar entrenado antes de guardarlo")
+
+        # Crear directorio si no existe
+        save_dir = "modelos_guardados"
+        if not os.path.exists(save_dir):
+            os.makedirs(save_dir)
+
+        # Guardar centros radiales
+        centers_df = pd.DataFrame(self.centers)
+        centers_df.to_csv(os.path.join(save_dir, f"{model_name}_centers.csv"), index=False)
+
+        # Guardar pesos
+        weights_df = pd.DataFrame(self.weights)
+        weights_df.to_csv(os.path.join(save_dir, f"{model_name}_weights.csv"), index=False)
+
+        # Guardar configuración
+        config = {
+            'num_centers': [self.num_centers],
+            'activation': [self.activation],
+            'center_method': [self.center_method],
+            'error_optimo': [self.error_optimo],
+            'trained': [self.trained]
+        }
+        config_df = pd.DataFrame(config)
+        config_df.to_csv(os.path.join(save_dir, f"{model_name}_config.csv"), index=False)
+
+    def load_model(self, model_name):
+        """
+        Carga los parámetros del modelo desde archivos CSV
+        
+        Parámetros:
+        -----------
+        model_name : str
+            Nombre base de los archivos del modelo
+        """
+        save_dir = "modelos_guardados"
+        
+        # Cargar configuración
+        config_path = os.path.join(save_dir, f"{model_name}_config.csv")
+        if not os.path.exists(config_path):
+            raise FileNotFoundError(f"No se encontró el archivo de configuración: {config_path}")
+        
+        config_df = pd.read_csv(config_path)
+        self.num_centers = config_df['num_centers'].iloc[0]
+        self.activation = config_df['activation'].iloc[0]
+        self.center_method = config_df['center_method'].iloc[0]
+        self.error_optimo = config_df['error_optimo'].iloc[0]
+        self.trained = config_df['trained'].iloc[0]
+
+        # Cargar centros
+        centers_path = os.path.join(save_dir, f"{model_name}_centers.csv")
+        if not os.path.exists(centers_path):
+            raise FileNotFoundError(f"No se encontró el archivo de centros: {centers_path}")
+        self.centers = pd.read_csv(centers_path).values
+
+        # Cargar pesos
+        weights_path = os.path.join(save_dir, f"{model_name}_weights.csv")
+        if not os.path.exists(weights_path):
+            raise FileNotFoundError(f"No se encontró el archivo de pesos: {weights_path}")
+        self.weights = pd.read_csv(weights_path).values

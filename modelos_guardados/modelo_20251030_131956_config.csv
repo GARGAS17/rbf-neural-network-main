@@ -1,0 +1,2 @@
+num_centers,activation,center_method,error_optimo,trained
+4,d² * ln(d),Aleatorio,0.1,True
